@@ -42,39 +42,56 @@ sites:
     env:
       KUBECONFIG: ~/.kube/config-dmz
 steps:
-  - standard: install_the_skupper_command_line_tool
-  - standard: kubernetes/set_up_your_namespaces
-  - standard: hello_world/deploy_the_frontend_and_backend
-  - standard: kubernetes/create_your_sites
-  - standard: kubernetes/link_your_sites
+  - standard: platform/access_your_kubernetes_clusters
+  - standard: platform/create_your_kubernetes_namespaces
+  - standard: hello_world/deploy_the_frontend_and_backend/kubernetes_cli
+  - standard: platform/install_skupper_on_your_kubernetes_clusters
+  - standard: platform/install_the_skupper_command_line_tool
+  - standard: skupper/create_your_sites/kubernetes_cli
     commands:
       public:
-        - run: skupper token create ~/public.token
-          output: |
-            Token written to ~/public.token
+        - run: skupper site create public --enable-link-access
       private:
-        - run: skupper token create ~/private.token
-          output: |
-            Token written to ~/private.token
+        - run: skupper site create private --enable-link-access
       dmz:
-        - run: skupper link create ~/public.token
-          output: |
-            Site configured to link to https://10.104.83.146:8081/7c60e772-ccca-11ee-ae58-04421a4c5042 (name=link1)
-            Check the status of the link using 'skupper link status'.
-        - run: skupper link create ~/private.token
-          output: |
-            Site configured to link to https://10.111.28.147:8081/7ccdd561-ccca-11ee-8269-04421a4c5042 (name=link2)
-            Check the status of the link using 'skupper link status'.
-  - standard: hello_world/expose_the_backend
-  - standard: hello_world/access_the_frontend
-  - standard: hello_world/cleaning_up
+        - run: skupper site create dmz
+  - standard: skupper/link_your_sites/kubernetes_cli
+    preamble: |
+      A Skupper _link_ is a channel for communication between two sites.
+      Links serve as a transport for application connections and
+      requests.
+
+      Creating a link requires the use of two Skupper commands in
+      conjunction: `skupper token issue` and `skupper token redeem`.
+      The `skupper token issue` command generates a secret token that
+      can be transferred to a remote site and redeemed for a link to the
+      issuing site.  The `skupper token redeem` command uses the token
+      to create the link.
+
+      **Note:** The link token is truly a *secret*.  Anyone who has the
+      token can link to your site.  Make sure that only those you trust
+      have access to it.
+
+      First, use `skupper token issue` in Public and in Private to
+      issue two access tokens.  Then, use `skupper token redeem` in
+      Public and Private to link DMZ to Public and Private.
     commands:
       public:
-        - run: skupper delete
-        - run: kubectl delete service/frontend
+        - run: skupper token issue ~/public.token
+      private:
+        - run: skupper token issue ~/private.token
+      dmz:
+        - run: skupper token redeem ~/public.token
+        - run: skupper token redeem ~/private.token
+  - standard: hello_world/expose_the_backend_service/kubernetes_cli
+  - standard: hello_world/access_the_frontend_service/kubernetes_cli
+  - standard: hello_world/cleaning_up/kubernetes_cli
+    commands:
+      public:
+        - run: skupper site delete --all
         - run: kubectl delete deployment/frontend
       private:
-        - run: skupper delete
+        - run: skupper site delete --all
         - run: kubectl delete deployment/backend
       dmz:
-        - run: skupper delete
+        - run: skupper site delete --all
